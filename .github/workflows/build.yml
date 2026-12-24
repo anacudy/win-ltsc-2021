@@ -1,0 +1,67 @@
+name: build
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: BatUtil
+        uses: actions/checkout@v7
+        with:
+          repository: abbodi1406/BatUtil
+          path: BatUtil
+
+      - name: Download
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: script\Download.ps1
+
+      - name: Build
+        if: ${{ steps.download.outputs.build }}
+        env:
+          BUILD: ${{ steps.download.outputs.build }}
+        run: script\Build.ps1
+
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        id: release
+        if: ${{ steps.download.outputs.build }}
+        with:
+          name: ${{ steps.download.outputs.title }}
+          tag_name: ${{ steps.download.outputs.build }}
+          body_path: release.txt
+          fail_on_unmatched_files: true
+          files: dist\*.7z.*
+
+      - name: Clean
+        if: ${{ steps.release.conclusion == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ steps.download.outputs.build }}
+        run: script\Clean.ps1
+
+      - name: Logs
+        uses: actions/upload-artifact@v7
+        if: ${{ steps.download.outputs.build }}
+        with:
+          compression-level: 9
+          path: |
+            aria2\update.txt
+            W10UI_Debug*.log
+            DISM_LOG
